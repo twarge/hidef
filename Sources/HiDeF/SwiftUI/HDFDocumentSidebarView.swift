@@ -16,7 +16,7 @@ private enum HDFPreferenceKeys {
     static let relativeXAxisDisplay = "HDFRelativeXAxisDisplay"
 }
 
-final class HDFDocumentCloseAction: ObservableObject {
+final class HDFDocumentCloseAction {
     var action: (() -> Void)?
 
     func close() {
@@ -25,12 +25,13 @@ final class HDFDocumentCloseAction: ObservableObject {
 }
 
 @MainActor
-final class HDFSidebarNode: ObservableObject {
+@Observable
+final class HDFSidebarNode {
     let object: HDF5Object
-    @Published var children: [HDFSidebarNode] = []
-    @Published var isLoaded = false
-    @Published var isLoading = false
-    @Published var errorMessage: String?
+    var children: [HDFSidebarNode] = []
+    var isLoaded = false
+    var isLoading = false
+    var errorMessage: String?
 
     var id: String {
         object.path
@@ -42,28 +43,31 @@ final class HDFSidebarNode: ObservableObject {
 }
 
 @MainActor
-final class HDFDocumentViewModel: ObservableObject {
-    private(set) var file: HDF5File
+@Observable
+final class HDFDocumentViewModel {
+    @ObservationIgnored private(set) var file: HDF5File
     let fileName: String
 
-    @Published var rootNode: HDFSidebarNode?
-    @Published var rootError: String?
-    @Published var selectedPath: String? { didSet { persistViewState() } }
-    @Published var expandedPaths: Set<String> = [] { didSet { persistViewState() } }
-    @Published var selectedObject: HDF5Object?
-    @Published fileprivate var datasetDetailMode = HDFDatasetDetailMode.plot { didSet { persistViewState() } }
-    @Published private var plotColumnSelections: [String: Set<Int>] = [:] { didSet { persistViewState() } }
-    @Published private var plotXAxisColumns: [String: Int] = [:] { didSet { persistViewState() } }
-    @Published private var sliceSelections: [String: [Int]] = [:] { didSet { persistViewState() } }
-    @Published private var plotViewports: [String: HDFPersistedViewport] = [:] { didSet { persistViewState() } }
+    var rootNode: HDFSidebarNode?
+    var rootError: String?
+    var selectedPath: String? { didSet { persistViewState() } }
+    var expandedPaths: Set<String> = [] { didSet { persistViewState() } }
+    var selectedObject: HDF5Object?
+    fileprivate var datasetDetailMode = HDFDatasetDetailMode.plot { didSet { persistViewState() } }
+    private var plotColumnSelections: [String: Set<Int>] = [:] { didSet { persistViewState() } }
+    private var plotXAxisColumns: [String: Int] = [:] { didSet { persistViewState() } }
+    private var sliceSelections: [String: [Int]] = [:] { didSet { persistViewState() } }
+    private var plotViewports: [String: HDFPersistedViewport] = [:] { didSet { persistViewState() } }
     /// Bumped on every reload so data views re-read the freshly reopened file.
-    @Published private(set) var reloadGeneration = 0
+    private(set) var reloadGeneration = 0
 
-    private var fileWatchSource: (any DispatchSourceFileSystemObject)?
-    private var reloadThrottleScheduled = false
-    private var pendingLostFile = false
+    @ObservationIgnored private var fileWatchSource: (any DispatchSourceFileSystemObject)?
+    @ObservationIgnored private var reloadThrottleScheduled = false
+    @ObservationIgnored private var pendingLostFile = false
     /// While true, view-state mutations are not persisted (used during setup and restore).
-    private var isRestoring = false
+    @ObservationIgnored private var isRestoring = false
+    @ObservationIgnored private var didActivate = false
+    @ObservationIgnored private var restoredSelection: String?
 
     init(file: HDF5File) {
         self.file = file
@@ -100,27 +104,33 @@ final class HDFDocumentViewModel: ObservableObject {
                 datasetDetailMode = mode
             }
         }
-        let restoredSelection = saved?.selectedPath
+        restoredSelection = saved?.selectedPath
+    }
 
-        Task { @MainActor in
-            if let rootNode {
-                await restoreExpandedSubtree(rootNode)
-            }
-            if let restoredSelection,
-               restoredSelection != "/",
-               let object = try? file.object(at: restoredSelection) {
-                selectedPath = restoredSelection
-                selectedObject = object
-                // Keep the restored view mode unless it isn't valid for this object.
-                let available = availableDetailModes(for: object)
-                if !available.contains(datasetDetailMode) {
-                    datasetDetailMode = available.first ?? .plot
-                }
-            }
-            isRestoring = false
-        }
-
+    /// Finishes restoring the saved view state and starts watching the file.
+    /// Kept out of `init` because SwiftUI builds a model for `@State` each time
+    /// the owning view is initialised and discards all but the first; only the
+    /// one that reaches the screen should spawn tasks and open a file watcher.
+    func activate() async {
+        guard !didActivate else { return }
+        didActivate = true
         startWatchingFile()
+
+        if let rootNode {
+            await restoreExpandedSubtree(rootNode)
+        }
+        if let restoredSelection,
+           restoredSelection != "/",
+           let object = try? file.object(at: restoredSelection) {
+            selectedPath = restoredSelection
+            selectedObject = object
+            // Keep the restored view mode unless it isn't valid for this object.
+            let available = availableDetailModes(for: object)
+            if !available.contains(datasetDetailMode) {
+                datasetDetailMode = available.first ?? .plot
+            }
+        }
+        isRestoring = false
     }
 
     deinit {
@@ -433,8 +443,8 @@ final class HDFDocumentViewModel: ObservableObject {
 }
 
 struct HDFDocumentSidebarView: View {
-    @StateObject private var model: HDFDocumentViewModel
-    @ObservedObject private var closeAction: HDFDocumentCloseAction
+    @State private var model: HDFDocumentViewModel
+    private let closeAction: HDFDocumentCloseAction
     @AppStorage(HDFPreferenceKeys.relativeXAxisDisplay) private var usesRelativeXAxisDisplay = true
     #if os(iOS) || os(visionOS)
     @AppStorage("HDFThemePreference") private var themePreferenceRawValue = HDFThemePreference.system.rawValue
@@ -448,10 +458,10 @@ struct HDFDocumentSidebarView: View {
     #endif
 
     init(file: HDF5File, closeAction: HDFDocumentCloseAction? = nil) {
-        _model = StateObject(wrappedValue: HDFDocumentViewModel(file: file))
+        _model = State(wrappedValue: HDFDocumentViewModel(file: file))
         let suppliedCloseAction = closeAction
         let closeAction = suppliedCloseAction ?? HDFDocumentCloseAction()
-        _closeAction = ObservedObject(wrappedValue: closeAction)
+        self.closeAction = closeAction
         hasCloseAction = suppliedCloseAction != nil
     }
 
@@ -471,6 +481,9 @@ struct HDFDocumentSidebarView: View {
             detail
         }
         .navigationSplitViewStyle(.balanced)
+        .task {
+            await model.activate()
+        }
         #if os(macOS)
         // The window has a single toolbar, so macOS keeps its items together here.
         // iOS attaches them to the columns instead (see `sidebar` and `detail`).
@@ -751,7 +764,7 @@ private enum HDFThemePreference: String, CaseIterable, Identifiable {
 #endif
 
 private struct HDFObjectSidebar: View {
-    @ObservedObject var model: HDFDocumentViewModel
+    @Bindable var model: HDFDocumentViewModel
 
     var body: some View {
         List(selection: $model.selectedPath) {
@@ -772,8 +785,8 @@ private struct HDFObjectSidebar: View {
 }
 
 private struct HDFSidebarNodeView: View {
-    @ObservedObject var node: HDFSidebarNode
-    @ObservedObject var model: HDFDocumentViewModel
+    var node: HDFSidebarNode
+    var model: HDFDocumentViewModel
     @State private var columnsExpandedOverride: Bool?
 
     var body: some View {
@@ -881,17 +894,18 @@ private struct HDFDatasetColumnInfo: Identifiable {
 }
 
 @MainActor
-private final class HDFDatasetColumnSidebarViewModel: ObservableObject {
+@Observable
+private final class HDFDatasetColumnSidebarViewModel {
     private let file: HDF5File
     private let path: String
     private let maxColumns: UInt64 = 64
-    private var didLoad = false
+    @ObservationIgnored private var didLoad = false
 
-    @Published var columns: [HDFDatasetColumnInfo] = []
-    @Published var defaultSelection: Set<Int> = []
-    @Published var totalColumnCount: UInt64?
-    @Published var errorMessage: String?
-    @Published var isLoading = false
+    var columns: [HDFDatasetColumnInfo] = []
+    var defaultSelection: Set<Int> = []
+    var totalColumnCount: UInt64?
+    var errorMessage: String?
+    var isLoading = false
 
     init(file: HDF5File, path: String) {
         self.file = file
@@ -965,14 +979,14 @@ private final class HDFDatasetColumnSidebarViewModel: ObservableObject {
 }
 
 private struct HDFDatasetColumnSidebarView: View {
-    @ObservedObject var node: HDFSidebarNode
-    @ObservedObject var model: HDFDocumentViewModel
-    @StateObject private var columnModel: HDFDatasetColumnSidebarViewModel
+    var node: HDFSidebarNode
+    var model: HDFDocumentViewModel
+    @State private var columnModel: HDFDatasetColumnSidebarViewModel
 
     init(node: HDFSidebarNode, model: HDFDocumentViewModel) {
         self.node = node
         self.model = model
-        _columnModel = StateObject(
+        _columnModel = State(
             wrappedValue: HDFDatasetColumnSidebarViewModel(
                 file: model.file,
                 path: node.object.path
@@ -1124,14 +1138,15 @@ private enum HDFPlotColumnSelectionDefaults {
 }
 
 @MainActor
-private final class HDFObjectInfoViewModel: ObservableObject {
+@Observable
+private final class HDFObjectInfoViewModel {
     private let file: HDF5File
     private let path: String
-    private var didLoad = false
+    @ObservationIgnored private var didLoad = false
 
-    @Published var attributes: [HDF5Attribute] = []
-    @Published var errorMessage: String?
-    @Published var isLoading = false
+    var attributes: [HDF5Attribute] = []
+    var errorMessage: String?
+    var isLoading = false
 
     init(file: HDF5File, path: String) {
         self.file = file
@@ -1175,12 +1190,12 @@ private final class HDFObjectInfoViewModel: ObservableObject {
 private struct HDFObjectInfoButton: View {
     let object: HDF5Object
 
-    @StateObject private var model: HDFObjectInfoViewModel
+    @State private var model: HDFObjectInfoViewModel
     @State private var isPresented = false
 
     init(file: HDF5File, object: HDF5Object) {
         self.object = object
-        _model = StateObject(wrappedValue: HDFObjectInfoViewModel(file: file, path: object.path))
+        _model = State(wrappedValue: HDFObjectInfoViewModel(file: file, path: object.path))
     }
 
     var body: some View {
@@ -1204,7 +1219,7 @@ private struct HDFObjectInfoButton: View {
 
 private struct HDFObjectInfoPopover: View {
     let object: HDF5Object
-    @ObservedObject var model: HDFObjectInfoViewModel
+    var model: HDFObjectInfoViewModel
 
     var body: some View {
         ScrollView {
@@ -1231,7 +1246,7 @@ private struct HDFObjectInfoPopover: View {
 }
 
 private struct HDFObjectDetailPanel: View {
-    @ObservedObject var model: HDFDocumentViewModel
+    var model: HDFDocumentViewModel
 
     var body: some View {
         Group {
@@ -1456,7 +1471,7 @@ fileprivate enum HDFDatasetDetailMode: String, CaseIterable, Identifiable {
 
 private struct HDFDatasetDataView: View {
     let object: HDF5Object
-    @ObservedObject var model: HDFDocumentViewModel
+    var model: HDFDocumentViewModel
 
     var body: some View {
         Group {
@@ -1487,15 +1502,16 @@ private struct HDFDatasetDataView: View {
 }
 
 @MainActor
-private final class HDFDatasetImageViewModel: ObservableObject {
+@Observable
+private final class HDFDatasetImageViewModel {
     private let file: HDF5File
     private let path: String
-    private var didRequestLoad = false
+    @ObservationIgnored private var didRequestLoad = false
 
-    @Published var image: CGImage?
-    @Published var info: HDF5DatasetImage?
-    @Published var errorMessage: String?
-    @Published var isLoading = false
+    var image: CGImage?
+    var info: HDF5DatasetImage?
+    var errorMessage: String?
+    var isLoading = false
 
     init(file: HDF5File, path: String) {
         self.file = file
@@ -1563,10 +1579,10 @@ private final class HDFDatasetImageViewModel: ObservableObject {
 }
 
 private struct HDFDatasetImageContent: View {
-    @StateObject private var model: HDFDatasetImageViewModel
+    @State private var model: HDFDatasetImageViewModel
 
     init(file: HDF5File, object: HDF5Object) {
-        _model = StateObject(wrappedValue: HDFDatasetImageViewModel(file: file, path: object.path))
+        _model = State(wrappedValue: HDFDatasetImageViewModel(file: file, path: object.path))
     }
 
     var body: some View {
@@ -1634,29 +1650,30 @@ private struct HDFDatasetImageContent: View {
 }
 
 @MainActor
-private final class HDFDatasetTableViewModel: ObservableObject {
+@Observable
+private final class HDFDatasetTableViewModel {
     private let file: HDF5File
     private let path: String
     private let dimensions: [Int]
     private let onSliceChange: (([Int]) -> Void)?
     private let pageSize: UInt64 = 80
     private let maxColumns: UInt64 = 64
-    private var didRequestInitialPage = false
-    private var didReachEnd = false
-    private var isLoadMoreScheduled = false
-    private var generation = 0
+    @ObservationIgnored private var didRequestInitialPage = false
+    @ObservationIgnored private var didReachEnd = false
+    @ObservationIgnored private var isLoadMoreScheduled = false
+    @ObservationIgnored private var generation = 0
 
-    @Published var rows: [HDF5DatasetTableRow] = []
-    @Published var totalRowCount: UInt64?
-    @Published var totalColumnCount: UInt64?
-    @Published var displayedColumnCount = 0
-    @Published var columnLabels: [String] = []
-    @Published var columnDisplayPrecisions: [Int] = []
-    @Published var summary: String?
-    @Published var errorMessage: String?
-    @Published var isLoading = false
+    var rows: [HDF5DatasetTableRow] = []
+    var totalRowCount: UInt64?
+    var totalColumnCount: UInt64?
+    var displayedColumnCount = 0
+    var columnLabels: [String] = []
+    var columnDisplayPrecisions: [Int] = []
+    var summary: String?
+    var errorMessage: String?
+    var isLoading = false
     /// Fixed index along each dimension past the first two (rows × columns).
-    @Published var sliceIndices: [Int]
+    var sliceIndices: [Int]
 
     init(
         file: HDF5File,
@@ -1858,11 +1875,11 @@ private final class HDFDatasetTableViewModel: ObservableObject {
 }
 
 private struct HDFDatasetTableContent: View {
-    @StateObject private var model: HDFDatasetTableViewModel
+    @State private var model: HDFDatasetTableViewModel
 
     init(file: HDF5File, object: HDF5Object, documentModel: HDFDocumentViewModel) {
         let path = object.path
-        _model = StateObject(
+        _model = State(
             wrappedValue: HDFDatasetTableViewModel(
                 file: file,
                 path: path,
@@ -1911,7 +1928,7 @@ private struct HDFDatasetTableContent: View {
 }
 
 private struct HDFDatasetSliceControl: View {
-    @ObservedObject var model: HDFDatasetTableViewModel
+    var model: HDFDatasetTableViewModel
 
     var body: some View {
         HStack(spacing: 18) {
@@ -1949,7 +1966,7 @@ private struct HDFDatasetSliceControl: View {
 }
 
 private struct HDFDatasetLazyTableView: View {
-    @ObservedObject var model: HDFDatasetTableViewModel
+    var model: HDFDatasetTableViewModel
 
     var body: some View {
         Table(model.rows) {
@@ -2003,7 +2020,7 @@ private struct HDFDatasetLazyTableView: View {
 }
 
 private struct HDFDatasetTableStatusBar: View {
-    @ObservedObject var model: HDFDatasetTableViewModel
+    var model: HDFDatasetTableViewModel
 
     var body: some View {
         Group {
@@ -2048,15 +2065,16 @@ private struct HDFDatasetTableStatusBar: View {
 }
 
 @MainActor
-private final class HDFDatasetPlotViewModel: ObservableObject {
+@Observable
+private final class HDFDatasetPlotViewModel {
     private let file: HDF5File
     private let path: String
-    private var activeRequest: HDFDatasetPlotLoadRequest?
+    @ObservationIgnored private var activeRequest: HDFDatasetPlotLoadRequest?
 
-    @Published var preview: HDF5DatasetPreview?
-    @Published var errorMessage: String?
-    @Published var isLoading = false
-    @Published private(set) var loadedRequest: HDFDatasetPlotLoadRequest?
+    var preview: HDF5DatasetPreview?
+    var errorMessage: String?
+    var isLoading = false
+    private(set) var loadedRequest: HDFDatasetPlotLoadRequest?
 
     init(file: HDF5File, path: String) {
         self.file = file
@@ -2139,7 +2157,7 @@ private final class HDFDatasetPlotViewModel: ObservableObject {
 }
 
 private struct HDFDatasetPlotContent: View {
-    @StateObject private var model: HDFDatasetPlotViewModel
+    @State private var model: HDFDatasetPlotViewModel
     @Environment(\.displayScale) private var displayScale
     @AppStorage(HDFPreferenceKeys.relativeXAxisDisplay) private var usesRelativeXAxisDisplay = true
     @State private var visibleXRange: HDFPlotRange?
@@ -2156,7 +2174,7 @@ private struct HDFDatasetPlotContent: View {
          documentModel: HDFDocumentViewModel) {
         self.selectedColumnIndices = selectedColumnIndices
         self.xAxisColumnIndex = xAxisColumnIndex
-        _model = StateObject(wrappedValue: HDFDatasetPlotViewModel(file: file, path: object.path))
+        _model = State(wrappedValue: HDFDatasetPlotViewModel(file: file, path: object.path))
 
         let path = object.path
         let saved = documentModel.plotViewport(for: path)
@@ -2778,11 +2796,11 @@ private struct HDFPlotViewport: Equatable {
 }
 
 @MainActor
-private final class HDFPlotUndoTarget: ObservableObject {
+private final class HDFPlotUndoTarget {
     /// A private undo manager for plot zoom/pan. Using this instead of the document's
     /// undo manager keeps zooming from marking this read-only document as "edited".
     /// Zoom can still be reverted with the on-plot reset controls.
-    let manager = UndoManager()
+    private(set) lazy var manager = UndoManager()
     var onRestore: ((HDFPlotViewport) -> Void)?
 
     func restore(_ viewport: HDFPlotViewport) {
@@ -2799,7 +2817,7 @@ private struct HDFLinePlotView: View {
 
     @State private var dragSelectionRect: CGRect?
     @State private var activeZoomUndoStart: HDFPlotViewport?
-    @StateObject private var undoTarget = HDFPlotUndoTarget()
+    @State private var undoTarget = HDFPlotUndoTarget()
 
     var body: some View {
         GeometryReader { proxy in
@@ -3162,7 +3180,7 @@ private struct HDFHeatmapPlotView: View {
 
     @State private var dragSelectionRect: CGRect?
     @State private var activeZoomUndoStart: HDFPlotViewport?
-    @StateObject private var undoTarget = HDFPlotUndoTarget()
+    @State private var undoTarget = HDFPlotUndoTarget()
 
     var body: some View {
         GeometryReader { proxy in

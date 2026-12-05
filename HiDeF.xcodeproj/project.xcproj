@@ -131,7 +131,7 @@
         "INFOPLIST_FILE[sdk=xrsimulator*]": "Resources/iOS/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "HighDeF",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
-        "IPHONEOS_DEPLOYMENT_TARGET": "26.0",
+        "IPHONEOS_DEPLOYMENT_TARGET": "27.0",
         "LD_RUNPATH_SEARCH_PATHS": [
           "$(inherited)",
           "@executable_path/../Frameworks",
@@ -152,7 +152,7 @@
           "$(inherited)",
           "@executable_path/Frameworks",
         ],
-        "MACOSX_DEPLOYMENT_TARGET": "26.0",
+        "MACOSX_DEPLOYMENT_TARGET": "27.0",
         "MARKETING_VERSION": "1.1",
         "OTHER_CFLAGS": [
           "$(inherited)",
@@ -176,7 +176,7 @@
         "SWIFT_SERIALIZE_DEBUGGING_OPTIONS": "NO",
         "SWIFT_VERSION": "6.0",
         "TARGETED_DEVICE_FAMILY": "1,2,7",
-        "XROS_DEPLOYMENT_TARGET": "26.0",
+        "XROS_DEPLOYMENT_TARGET": "27.0",
       },
     },
   ],
@@ -232,5 +232,5 @@
     "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
   },
   "last-upgrade": "27.0",
-  "last-swift-update": "26.0",
+  "last-swift-update": "27.0",
 }

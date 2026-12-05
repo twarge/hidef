@@ -13,8 +13,10 @@ struct HiDeFApp: App {
     #endif
 
     var body: some Scene {
-        DocumentGroup(viewing: HDFDocument.self) { configuration in
-            HDFDocumentSceneView(fileURL: configuration.fileURL)
+        DocumentGroup { document in
+            HDFDocumentSceneView(document: document)
+        } makeReadableDocument: { configuration, _ in
+            HDFDocument(configuration: configuration)
         }
         #if os(macOS)
         .defaultSize(width: 1180, height: 780)
@@ -301,61 +303,16 @@ private struct DemoHDFDocumentButton: View {
 
 @MainActor
 private final class DemoHDFDocumentBrowserInstaller: NSObject, UIApplicationDelegate {
-    private static let demoButtonTag = 0xA11DF5
-
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         DemoHDFDocumentOpener.installDemoDocument()
-        guard #unavailable(iOS 18.0) else { return true }
-        scheduleInstall()
         return true
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
         DemoHDFDocumentOpener.installDemoDocument()
-        guard #unavailable(iOS 18.0) else { return }
-        scheduleInstall()
-    }
-
-    private func scheduleInstall() {
-        for delay in [0.0, 0.2, 0.6, 1.2] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                Self.installDemoButtons()
-            }
-        }
-    }
-
-    private static func installDemoButtons() {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        for window in scenes.flatMap(\.windows) {
-            for browser in DemoHDFDocumentOpener.documentBrowsers(in: window.rootViewController) {
-                installDemoButton(in: browser)
-            }
-        }
-    }
-
-    private static func installDemoButton(in browser: UIDocumentBrowserViewController) {
-        guard !browser.additionalTrailingNavigationBarButtonItems.contains(where: { $0.tag == demoButtonTag }) else {
-            return
-        }
-
-        let action = UIAction(
-            title: "Open Demo Document",
-            image: UIImage(systemName: "doc.text.magnifyingglass")
-        ) { [weak browser] _ in
-            guard let browser else { return }
-            DemoHDFDocumentOpener.openDemoDocument(from: browser)
-        }
-
-        let button = UIBarButtonItem(primaryAction: action)
-        button.tag = demoButtonTag
-        button.title = "Demo"
-        button.accessibilityLabel = "Open Demo Document"
-
-        browser.additionalTrailingNavigationBarButtonItems =
-            browser.additionalTrailingNavigationBarButtonItems + [button]
     }
 }
 

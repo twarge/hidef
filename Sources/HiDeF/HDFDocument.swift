@@ -11,25 +11,96 @@ enum HDFDocumentContentTypes {
     static let supported = [hdf5, hdf]
 }
 
-final class HDFDocument: ReferenceFileDocument, @unchecked Sendable {
-    typealias Snapshot = Void
+/// An HDF5 file opened for viewing, together with the security scope that keeps
+/// it readable (and reopenable for live reload) while the document is on screen.
+final class HDFOpenedFile: Sendable {
+    let file: HDF5File
+    private let scopedURL: URL?
 
-    static var readableContentTypes: [UTType] {
-        HDFDocumentContentTypes.supported
+    init(url: URL) throws {
+        let didStartSecurityScope = url.startAccessingSecurityScopedResource()
+        do {
+            file = try HDF5File(url: url)
+        } catch {
+            if didStartSecurityScope {
+                url.stopAccessingSecurityScopedResource()
+            }
+            throw error
+        }
+        scopedURL = didStartSecurityScope ? url : nil
     }
 
-    // Read-only viewer: no writable types means the document is never editable,
-    // so the system won't autosave or show an "Edited"/"Not Saved" title state.
-    static var writableContentTypes: [UTType] { [] }
+    deinit {
+        scopedURL?.stopAccessingSecurityScopedResource()
+    }
+}
 
-    init(configuration: ReadConfiguration) throws {}
+/// Opens the file in place by URL, off the main actor. HDF5 files can be far
+/// larger than memory, so nothing is loaded here beyond the file handle.
+struct HDFDocumentReader: DocumentReader {
+    @concurrent
+    func read(from source: sending URL, progress: consuming Subprogress) async throws -> sending HDFOpenedFile {
+        try HDFOpenedFile(url: source)
+    }
+}
 
-    func snapshot(contentType: UTType) throws {}
+/// Read-only viewer document: it conforms to `ReadableDocument` alone, so the
+/// system never offers saving or shows an "Edited" title state.
+@MainActor
+@Observable
+final class HDFDocument: ReadableDocument {
+    enum State {
+        case loading
+        case opened(HDFOpenedFile)
+        case failed(String)
+    }
 
-    func fileWrapper(snapshot: Void, configuration: WriteConfiguration) throws -> FileWrapper {
-        throw CocoaError(.fileWriteUnknown, userInfo: [
-            NSLocalizedDescriptionKey: "HighDeF is a read-only HDF5 viewer."
-        ])
+    nonisolated static let readableContentTypes: [UTType] = HDFDocumentContentTypes.supported
+
+    private(set) var state: State = .loading
+
+    @ObservationIgnored private let configuration: URLDocumentConfiguration
+
+    /// Follows the document when it is moved or renamed while open.
+    var fileURL: URL? {
+        configuration.fileURL
+    }
+
+    init(configuration: URLDocumentConfiguration) {
+        self.configuration = configuration
+    }
+
+    nonisolated func reader(configuration: sending ReadConfiguration) -> sending HDFDocumentReader {
+        HDFDocumentReader()
+    }
+
+    func apply(snapshot: sending HDFOpenedFile, previous: sending HDFOpenedFile?) async throws {
+        state = .opened(snapshot)
+    }
+
+    /// Reopens the file after the document moved, so the per-document view state
+    /// and the live-reload watcher follow the new location.
+    func reopenIfMoved(to fileURL: URL?) async {
+        guard let fileURL, case .opened(let opened) = state,
+              opened.file.url.standardizedFileURL.path != fileURL.standardizedFileURL.path else {
+            return
+        }
+
+        do {
+            let reopened = try await HDFDocumentReader.open(fileURL)
+            guard self.fileURL == fileURL else { return }
+            state = .opened(reopened)
+        } catch {
+            guard self.fileURL == fileURL else { return }
+            state = .failed(error.localizedDescription)
+        }
+    }
+}
+
+private extension HDFDocumentReader {
+    @concurrent
+    static func open(_ url: URL) async throws -> HDFOpenedFile {
+        try HDFOpenedFile(url: url)
     }
 }
 
@@ -92,85 +163,25 @@ enum HDFDocumentViewStateStore {
     }
 }
 
-private final class HDFDocumentSceneModel: ObservableObject {
-    enum State {
-        case loading
-        case opened(HDF5File)
-        case failed(String)
-    }
-
-    @Published private(set) var state: State = .loading
-
-    private var scopedURL: URL?
-    private var didStartSecurityScope = false
-
-    init(fileURL: URL?) {
-        open(fileURL)
-    }
-
-    deinit {
-        releaseSecurityScope()
-    }
-
-    func open(_ fileURL: URL?) {
-        releaseSecurityScope()
-
-        guard let fileURL else {
-            state = .failed("The system did not provide a file URL for this document.")
-            return
-        }
-
-        state = .loading
-        let didStartSecurityScope = fileURL.startAccessingSecurityScopedResource()
-
-        do {
-            let file = try HDF5File(url: fileURL)
-            scopedURL = fileURL
-            self.didStartSecurityScope = didStartSecurityScope
-            state = .opened(file)
-        } catch {
-            if didStartSecurityScope {
-                fileURL.stopAccessingSecurityScopedResource()
-            }
-            state = .failed(error.localizedDescription)
-        }
-    }
-
-    private func releaseSecurityScope() {
-        if didStartSecurityScope {
-            scopedURL?.stopAccessingSecurityScopedResource()
-        }
-        scopedURL = nil
-        didStartSecurityScope = false
-    }
-}
-
 struct HDFDocumentSceneView: View {
-    @StateObject private var model: HDFDocumentSceneModel
-
-    private let fileURL: URL?
-
-    init(fileURL: URL?) {
-        self.fileURL = fileURL
-        _model = StateObject(wrappedValue: HDFDocumentSceneModel(fileURL: fileURL))
-    }
+    let document: HDFDocument
 
     var body: some View {
         content
-            .onChange(of: fileURL) { _, newValue in
-                model.open(newValue)
+            .task(id: document.fileURL) {
+                await document.reopenIfMoved(to: document.fileURL)
             }
     }
 
     @ViewBuilder
     private var content: some View {
-        switch model.state {
+        switch document.state {
         case .loading:
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .opened(let file):
-            HDFDocumentSidebarView(file: file)
-                .id(file.url)
+        case .opened(let opened):
+            HDFDocumentSidebarView(file: opened.file)
+                .id(opened.file.url)
         case .failed(let message):
             ContentUnavailableView(
                 "Could Not Open Document",

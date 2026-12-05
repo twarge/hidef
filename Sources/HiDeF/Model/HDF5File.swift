@@ -3,6 +3,9 @@
 
 import Foundation
 
+/// `@unchecked Sendable`: the HDF5 handle is an `OpaquePointer`, which can never
+/// be checked `Sendable`, and the HDF5 C library is not thread-safe. Every use of
+/// the handle after `init` goes through the private serial `queue`.
 final class HDF5File: @unchecked Sendable {
     private let handle: OpaquePointer
     private let queue = DispatchQueue(label: "com.twarge.hidef.hdf5.file")

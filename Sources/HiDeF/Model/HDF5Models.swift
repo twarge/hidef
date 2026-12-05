@@ -223,6 +223,12 @@ enum HDF5Error: LocalizedError {
             return message
         }
     }
+
+    /// The system's "could not be opened" alert shows only the failure reason,
+    /// so repeat the HDF5 message there.
+    var failureReason: String? {
+        errorDescription
+    }
 }
 
 func byteCountString(_ bytes: UInt64) -> String {
