@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Twarge LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# Evaluation spike: a Rust staticlib that exports the same C API as
+# Sources/HDF5Shim (HiDeFHDF5.h), built on the pure-Rust hdf5-pure reader
+# instead of libhdf5. See docs/hdf5-pure-spike.md.
+
+[package]
+name = "hidef-hdf5"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "hidef_hdf5"
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+[dependencies]
+hdf5-pure = { path = "/Users/kornack/Repositories/hdf5-pure" }
+
+[profile.release]
+# Unwinding stays on: every exported function catches panics and turns them
+# into error strings, which needs panic = "unwind".
+panic = "unwind"
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+debug = false
+strip = "debuginfo"
