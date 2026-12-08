@@ -36,6 +36,7 @@
             { "path": "HiDeF-Bridging-Header.h" },
             { "path": "HiDeFApp.swift", "target-membership": [ "HiDeF/compile-sources" ] },
             { "path": "HDFDocument.swift", "target-membership": [ "HiDeF/compile-sources" ] },
+            { "path": "ScreenshotMode.swift", "target-membership": [ "HiDeF/compile-sources" ] },
             {
               "kind": "group",
               "path": "Model",

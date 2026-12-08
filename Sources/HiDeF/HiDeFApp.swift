@@ -12,9 +12,14 @@ struct HiDeFApp: App {
     @UIApplicationDelegateAdaptor(DemoHDFDocumentBrowserInstaller.self) private var demoDocumentBrowserInstaller
     #endif
 
+    init() {
+        ScreenshotMode.start()
+    }
+
     var body: some Scene {
         DocumentGroup { document in
             HDFDocumentSceneView(document: document)
+                .screenshotWindow()
         } makeReadableDocument: { configuration, _ in
             HDFDocument(configuration: configuration)
         }
@@ -308,6 +313,9 @@ private final class DemoHDFDocumentBrowserInstaller: NSObject, UIApplicationDele
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         DemoHDFDocumentOpener.installDemoDocument()
+        if ScreenshotMode.opensDemo {
+            DemoHDFDocumentOpener.openDemoDocumentOnceBrowserAppears()
+        }
         return true
     }
 
@@ -321,6 +329,24 @@ private enum DemoHDFDocumentOpener {
     static func installDemoDocument() {
         // Called only for its side effect (copying the bundled demo into Documents).
         _ = try? DemoHDFDocument.localDocumentURL()
+    }
+
+    /// Opens the demo as tapping Open Demo Document would, as soon as the
+    /// launch screen's document browser is there. Used for screenshots. The
+    /// browser is handed the demo directly: revealing it first fails while the
+    /// browser's own view is still loading.
+    static func openDemoDocumentOnceBrowserAppears() {
+        Task { @MainActor in
+            for _ in 0..<40 where documentBrowsers().isEmpty {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard let browser = documentBrowsers().first,
+                  let sourceURL = try? DemoHDFDocument.localDocumentURL() else {
+                openDemoDocument()
+                return
+            }
+            openDocument(at: sourceURL, from: browser, completion: nil)
+        }
     }
 
     static func openDemoDocument(

@@ -10,6 +10,9 @@
 #                   Xcode.
 #   make run        Build and launch the macOS app.
 #   make deps       Build only the vendored HDF5 XCFramework.
+#   make screenshots
+#                   Remake README.md's screenshots, light and dark, into
+#                   docs/screenshots (Scripts/screenshots.sh --install).
 #   make clean      Clean the app build (xcodebuild clean).
 #   make distclean  Also remove the vendored HDF5 XCFramework.
 #
@@ -54,6 +57,12 @@ app build: deps
 run: app
 	@app="$$($(XCODEBUILD) -showBuildSettings 2>/dev/null | awk -F' = ' '/^[[:space:]]*BUILT_PRODUCTS_DIR = /{d=$$2} /^[[:space:]]*FULL_PRODUCT_NAME = /{n=$$2} END{print d "/" n}')" && echo "Launching $$app" && open "$$app"
 
+# Remake README.md's screenshots on the Mac and iPhone, light and dark. The Mac
+# shots take over the screen for a few seconds each; see docs/development.md.
+.PHONY: screenshots
+screenshots: deps
+	Scripts/screenshots.sh --install
+
 # Clean the app build products (matches Product > Clean Build Folder).
 .PHONY: clean
 clean:
@@ -70,6 +79,7 @@ help:
 	@echo '  make            Build the app (builds HDF5 dependency first if needed)'
 	@echo '  make run        Build and launch the macOS app'
 	@echo '  make deps       Build the vendored HDF5 XCFramework'
+	@echo '  make screenshots  Remake the README screenshots into docs/screenshots'
 	@echo '  make clean      Clean the app build (xcodebuild clean)'
 	@echo '  make distclean  Also remove the HDF5 XCFramework'
 	@echo ''

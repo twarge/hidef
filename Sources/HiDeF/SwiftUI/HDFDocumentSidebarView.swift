@@ -91,7 +91,8 @@ final class HDFDocumentViewModel {
         }
 
         // Reapply saved per-document view state (if any) over the defaults.
-        let saved = HDFDocumentViewStateStore.load(forPath: file.url.path)
+        // Screenshots start from the defaults every time.
+        let saved = ScreenshotMode.isOn ? nil : HDFDocumentViewStateStore.load(forPath: file.url.path)
         if let saved {
             var paths = Set(saved.expandedPaths)
             paths.insert("/")
@@ -105,6 +106,23 @@ final class HDFDocumentViewModel {
             }
         }
         restoredSelection = saved?.selectedPath
+        applyScreenshotState()
+    }
+
+    /// Selects the object and view that `-ScreenshotSelect` and `-ScreenshotView`
+    /// ask for, with the groups above the object expanded so it shows.
+    private func applyScreenshotState() {
+        if let path = ScreenshotMode.selection {
+            restoredSelection = path
+            var ancestor = ""
+            for component in path.split(separator: "/").dropLast() {
+                ancestor += "/\(component)"
+                expandedPaths.insert(ancestor)
+            }
+        }
+        if let name = ScreenshotMode.detailMode, let mode = HDFDatasetDetailMode(rawValue: name) {
+            datasetDetailMode = mode
+        }
     }
 
     /// Finishes restoring the saved view state and starts watching the file.
@@ -188,7 +206,7 @@ final class HDFDocumentViewModel {
     }
 
     private func persistViewState() {
-        guard !isRestoring else { return }
+        guard !isRestoring, !ScreenshotMode.isOn else { return }
         let state = HDFDocumentViewState(
             selectedPath: selectedPath,
             expandedPaths: Array(expandedPaths),
@@ -452,7 +470,9 @@ struct HDFDocumentSidebarView: View {
     private let hasCloseAction: Bool
     // On iPhone (compact width) the split view collapses to one column. Land on the sidebar
     // so opening a document shows the navigation tree instead of the empty root detail view.
-    @State private var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
+    // Screenshots that select a dataset show it, as tapping it in Contents would.
+    @State private var preferredCompactColumn: NavigationSplitViewColumn =
+        ScreenshotMode.selection == nil ? .sidebar : .detail
     #if os(iOS) || os(visionOS)
     @State private var csvExportCapMessage: String?
     #endif
@@ -2163,6 +2183,7 @@ private struct HDFDatasetPlotContent: View {
     @State private var visibleXRange: HDFPlotRange?
     @State private var visibleYRange: HDFPlotRange?
     @State private var retainedFullLineXRange: HDFPlotRange?
+    @State private var didApplyScreenshotXSpan = false
     let selectedColumnIndices: Set<Int>?
     let xAxisColumnIndex: Int?
     private let onViewportChange: (HDFPersistedViewport?) -> Void
@@ -2340,6 +2361,18 @@ private struct HDFDatasetPlotContent: View {
             return
         }
         retainedFullLineXRange = plotData.lineXRange
+        applyScreenshotXSpanIfNeeded()
+    }
+
+    /// Zooms a screenshot's plot to the start of the data, once the full range is known.
+    private func applyScreenshotXSpanIfNeeded() {
+        guard let span = ScreenshotMode.xSpan, !didApplyScreenshotXSpan,
+              visibleXRange == nil, let fullRange = retainedFullLineXRange,
+              span < fullRange.span else {
+            return
+        }
+        didApplyScreenshotXSpan = true
+        visibleXRange = HDFPlotRange(minimum: fullRange.minimum, maximum: fullRange.minimum + span)
     }
 }
 

@@ -1,24 +1,39 @@
 # HighDeF
 
-HighDeF is a native document-based HDF5 viewer for Apple devices. The focus is on preview of large timeseries datasets. Limited image display capability exists.
+<p style="text-align:center;">
+  <a href="https://apps.apple.com/us/app/highdef/id6781456671?mt=12">
+    <img class="appstore-badge" alt="Download HighDeF on the App Store" src="https://twarge.com/img/app-store-badge.svg">
+  </a>
+</p>
 
-## Building
+HighDeF views HDF5 files on Apple devices. Open an `.h5` file and browse its groups and datasets in the sidebar, then read any dataset as a table, a plot, or an image — whichever suits the data. HighDeF only reads the part of a dataset you are looking at, so even multi-gigabyte files open immediately and stay responsive. It is free and open source, and built on the [HDF5 library](https://www.hdfgroup.org/solutions/hdf5/).
 
-HDF5 is vendored as a git submodule at `Vendor/hdf5` and pinned to the `2.1.0` release tag; it is built into `Vendor/Build/HDF5.xcframework` before the app.
+![HighDeF on macOS: the sine and cosine columns of a table plotted against time](docs/screenshots/HighDeF-macOS-Plot.avif)
 
-Run `make` to build the HDF5 XCFramework (if it isn't already built) and then the app. This drives `xcodebuild` against the shared scheme, so the result is identical to pressing **Build & Run** in Xcode; `make run` also launches the macOS app.
+## Plots
 
-To use Xcode directly, build the dependency once with `Scripts/build-hdf5-xcframework.sh`, then open `HiDeF.xcodeproj`.
+Numeric datasets become plots. One- and two-column data is drawn as a line series; wider numeric data becomes a heatmap. Pan and zoom to explore — HighDeF resamples to the resolution of the view instead of drawing every point, so sweeping across millions of samples stays smooth. When a dataset carries a `time` or `sample_number` column, HighDeF uses it for the x axis automatically.
 
-## Design notes
+## Tables
 
-- Opening a document calls `H5Fopen` and keeps only the file handle plus lightweight metadata in memory.
-- Expanding a group calls `H5Literate2` for that group only; the tree is not recursively loaded.
-- Selecting an object loads its attributes with an 8 KB value preview limit.
-- Dataset previews use an HDF5 hyperslab at the origin, capped by row and column limits. Large datasets are not loaded wholesale.
-- The dataset table requests bounded row windows as rows become visible instead of reading the full dataset.
-- Numeric plots are rendered from a bounded preview sample: one-dimensional and two-column samples become line plots, wider numeric slices become heatmaps.
-- Soft and external links are represented as links instead of being traversed automatically.
-- Numeric 1-D and 2-D datasets can be exported as CSV (File ▸ Export CSV… on macOS, the share button on iOS), streamed through the same bounded row windows as the table and capped at 50 million values.
+Any dataset can be read as a table. Rows load in bounded windows as you scroll, so the table appears at once no matter how long the dataset is. For datasets with more than two dimensions, a control along the top steps through the extra dimensions one slice at a time.
 
-The macOS app keeps the HDF5 file open through an `NSDocument`; the iOS app opens documents through a `UIDocumentBrowserViewController`. Both ports share a SwiftUI sidebar-adaptable document viewer, the same HDF5 access layer, lazy hierarchy rendering, bounded dataset previews, and sampled numeric plots.
+## Images
+
+Datasets shaped like pictures — a two-dimensional grid, or a grid of RGB or RGBA pixels — render as a proper image, scaled to fit the window.
+
+## Live data
+
+HighDeF watches the file on disk and reloads when it changes, picking up rows as they are written. That makes it handy for watching a data logger fill a file in real time, not just for inspecting finished ones — and it holds your place, keeping the selected dataset, view, and zoom where you left them.
+
+## iPad
+
+The same viewer runs on iPad and iPhone. Browse the hierarchy, scroll through tables, and pinch to zoom a plot.
+
+![HighDeF on iPad: the file's groups and datasets beside a plot of one of them](docs/screenshots/HighDeF-iPad.avif)
+
+## Support
+
+Please discuss and register issues on [GitHub](https://github.com/twarge/hidef/issues).
+
+To build HighDeF or work on it, see [docs/development.md](https://github.com/twarge/hidef/blob/main/docs/development.md).
