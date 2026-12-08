@@ -8,7 +8,10 @@
 
 HighDeF views HDF5 files on Apple devices. Open an `.h5` file and browse its groups and datasets in the sidebar, then read any dataset as a table, a plot, or an image — whichever suits the data. HighDeF only reads the part of a dataset you are looking at, so even multi-gigabyte files open immediately and stay responsive. It is free and open source, and built on the [HDF5 library](https://www.hdfgroup.org/solutions/hdf5/).
 
-![HighDeF on macOS: the sine and cosine columns of a table plotted against time](docs/screenshots/HighDeF-macOS-Plot.avif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/HighDeF-macOS-Plot-dark.avif">
+  <img src="docs/screenshots/HighDeF-macOS-Plot.avif" alt="HighDeF on macOS: the sine and cosine columns of a table plotted against time">
+</picture>
 
 ## Plots
 
