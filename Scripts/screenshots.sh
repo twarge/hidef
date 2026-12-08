@@ -105,6 +105,10 @@ if kit_wants macos; then
         xcodebuild -project HiDeF.xcodeproj -scheme HiDeF -configuration Debug -destination platform=macOS \
             -derivedDataPath $DERIVED CODE_SIGNING_ALLOWED=NO -quiet build
     fi
+    # A locked Mac has loginwindow in front, and no window can come forward.
+    front=$(lsappinfo info -only pid "$(lsappinfo front)" | tr -dc 0-9)
+    [[ -n $front && $front == $(pgrep -x loginwindow | head -1 || true) ]] \
+        && kit_fail "the Mac is locked: unlock it, then run again with --no-build macos"
     app=$(kit_mac_copy $DERIVED/Build/Products/Debug/HighDeF.app $BUNDLE_ID.screenshots)
     # The window takes its title from the file, so the Mac opens the demo under
     # the name iOS gives it.
