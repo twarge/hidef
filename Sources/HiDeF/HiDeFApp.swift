@@ -345,6 +345,12 @@ private enum DemoHDFDocumentOpener {
                 openDemoDocument()
                 return
             }
+            // Picked while the browser is still coming in, the document's
+            // window can stay blank on iPad, so let the browser settle first.
+            for _ in 0..<40 where browser.viewIfLoaded?.window == nil {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            try? await Task.sleep(for: .seconds(2))
             openDocument(at: sourceURL, from: browser, completion: nil)
         }
     }

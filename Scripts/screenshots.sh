@@ -66,14 +66,6 @@ sim_shots() {
     shift 2
     kit_step "Preparing $APP Screenshots ($device)"
     udid=$(kit_sim "$device")
-    # The kit pins the time only, and an iPad shows the date beside it: given
-    # as an ISO date, the time pins the date too (a Tuesday, as Apple's is).
-    # simctl takes it only with milliseconds and a colon in the zone.
-    if [[ $device == iPad* ]]; then
-        local nine41=2007-01-09T09:41:00
-        xcrun simctl status_bar $udid override --time "$nine41.000$(
-            date -j -f %Y-%m-%dT%H:%M:%S $nine41 +%z | sed 's/..$/:&/')"
-    fi
     kit_sim_install $udid $DERIVED/Build/Products/Debug-iphonesimulator/HighDeF.app
     for look in $APPEARANCES; do
         kit_sim_appearance $udid $look
@@ -82,13 +74,14 @@ sim_shots() {
             kit_step "$platform $look ${name:-main}"
             # The app copies the demo into its Documents and opens it from there.
             # A launch on a busy Mac can outlast kit_settle, so a blank capture
-            # gets two more tries.
+            # gets two more tries, and a third stops the run before --install.
             out=$(kit_name $platform "$name" $look)
             for try in 1 2 3; do
                 kit_sim_shot $udid $BUNDLE_ID "$out" "$device" -- \
                     "${(@f)$(shot_arguments "$object" "$view" "$span")}" \
                     -ScreenshotDemo YES -HDFThemePreference system
                 blank_capture "$KIT_OUT/capture/$out" || break
+                (( try < 3 )) || kit_fail "$out is still blank: run again when the Mac is less busy"
                 kit_warn "$out is blank; trying again"
             done
         done
@@ -105,9 +98,9 @@ if kit_wants iphone || kit_wants ipad; then
         xcodebuild -project HiDeF.xcodeproj -scheme HiDeF -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath $DERIVED -quiet build
     fi
-    # The app opens the demo itself once the launch screen is up, so give it
-    # time before the screen counts as settled.
-    KIT_SETTLE_DELAY=${KIT_SETTLE_DELAY:-6}
+    # The app opens the demo itself two seconds after the launch screen is up,
+    # so give it time before the screen counts as settled.
+    KIT_SETTLE_DELAY=${KIT_SETTLE_DELAY:-8}
     if kit_wants iphone; then sim_shots iPhone "$IPHONE" $IPHONE_SHOTS; fi
     if kit_wants ipad; then sim_shots iPad "$IPAD" $IPAD_SHOTS; fi
 fi
