@@ -57,8 +57,9 @@ app build: deps
 run: app
 	@app="$$($(XCODEBUILD) -showBuildSettings 2>/dev/null | awk -F' = ' '/^[[:space:]]*BUILT_PRODUCTS_DIR = /{d=$$2} /^[[:space:]]*FULL_PRODUCT_NAME = /{n=$$2} END{print d "/" n}')" && echo "Launching $$app" && open "$$app"
 
-# Remake README.md's screenshots on the Mac and iPhone, light and dark. The Mac
-# shots take over the screen for a few seconds each; see docs/development.md.
+# Remake README.md's screenshots on the Mac, iPhone and iPad, light and dark.
+# The Mac shots take over the screen for a few seconds each; see
+# docs/development.md.
 .PHONY: screenshots
 screenshots: deps
 	Scripts/screenshots.sh --install
