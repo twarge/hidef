@@ -1,30 +1,50 @@
 # Developing HighDeF
 
-HighDeF is a native document-based HDF5 viewer for Apple devices. The focus is on preview of large timeseries datasets. Limited image display capability exists.
+HighDeF is a native, document-based HDF5 viewer for Apple devices. Its main job is to let you inspect long time series without reading every sample into memory. Image support covers wide two-dimensional grids and RGB or RGBA pixels.
 
 ## Building
 
-The app targets macOS, iOS and visionOS 27.0, and CI builds it with Xcode 27.1. HDF5 is vendored as a git submodule at `Vendor/hdf5` and pinned to the `2.1.0` release tag; it is built into `Vendor/Build/HDF5.xcframework` before the app.
+The app targets macOS, iOS and visionOS 27.0. CI uses Xcode 27.1.
 
-Run `make` to build the HDF5 XCFramework (if it isn't already built) and then the app. This drives `xcodebuild` against the shared scheme, so the result is identical to pressing **Build & Run** in Xcode; `make run` also launches the macOS app.
+Run `make` to build the app or `make run` to build and launch it on the Mac. Both use `xcodebuild` with the shared Xcode scheme.
 
-To use Xcode directly, build the dependency once with `Scripts/build-hdf5-xcframework.sh`, then open `HiDeF.xcodeproj`.
+The first build compiles HDF5 into `Vendor/Build/HDF5.xcframework`. The Git submodule at `Vendor/hdf5` pins HDF5 to release `2.1.0`.
+
+To build in Xcode, run `Scripts/build-hdf5-xcframework.sh` once, then open `HiDeF.xcodeproj` and choose **Build & Run**.
 
 ## Screenshots
 
-`README.md` is HighDeF's page on twarge.com, and its screenshots live in `docs/screenshots/`. `make screenshots` remakes them, light and dark, on the Mac, iPhone and iPad: it runs `Scripts/screenshots.sh --install`, which builds the app, captures each shot of the bundled demo file, and writes the ones that changed as AVIF. Run `Scripts/screenshots.sh --help` for its options. The Mac shots need Screen Recording permission for whatever runs the script, and they bring the app to the front for a few seconds each.
+The HighDeF page on twarge.com uses `README.md` and the images in `docs/screenshots/`.
 
-The shots come from launch arguments that only take effect with `-ScreenshotMode YES`; they are listed in `Sources/HiDeF/ScreenshotMode.swift`. The simulator shots are portrait, because no simulator can be turned to landscape from a script.
+Give the app running the script Screen Recording permission on the Mac. Each Mac capture brings HighDeF to the front for a few seconds.
+
+Run `make screenshots` to capture the bundled demo in light and dark mode on Mac, iPhone and iPad. The target runs `Scripts/screenshots.sh --install`, which builds HighDeF and writes only changed images as AVIF files. For other options, run `Scripts/screenshots.sh --help`.
+
+The launch arguments in `Sources/HiDeF/ScreenshotMode.swift` take effect only with `-ScreenshotMode YES`. The iPhone and iPad captures use portrait orientation because the script can’t rotate the simulators to landscape.
 
 ## Design notes
 
-- Opening a document calls `H5Fopen` and keeps only the file handle plus lightweight metadata in memory.
-- Expanding a group calls `H5Literate2` for that group only; the tree is not recursively loaded.
-- Selecting an object loads its attributes with an 8 KB value preview limit.
-- Dataset previews use an HDF5 hyperslab at the origin, capped by row and column limits. Large datasets are not loaded wholesale.
-- The dataset table requests bounded row windows as rows become visible instead of reading the full dataset.
-- Numeric plots are rendered from a bounded preview sample: one-dimensional and two-column samples become line plots, wider numeric slices become heatmaps.
-- Soft and external links are represented as links instead of being traversed automatically.
-- Numeric 1-D and 2-D datasets can be exported as CSV (File ▸ Export CSV… on macOS, the share button on iOS), streamed through the same bounded row windows as the table and capped at 50 million values.
+### Opening and browsing a file
 
-Both ports open files through SwiftUI's `DocumentGroup` as a read-only `ReadableDocument` (`HDFDocument`), which keeps the HDF5 file open in place; on iOS the launch screen's document browser picks them. Both ports share a SwiftUI sidebar-adaptable document viewer, the same HDF5 access layer, lazy hierarchy rendering, bounded dataset previews, and sampled numeric plots.
+SwiftUI’s `DocumentGroup` opens each file in place through `HDFDocument`, a read-only `ReadableDocument`. On iOS, the document browser on the launch screen handles file selection. The Mac and iOS apps share the SwiftUI viewer, its adaptive sidebar and the HDF5 access layer.
+
+Opening a document calls `H5Fopen` and retains the file handle and a small amount of metadata. The cost of listing a group comes when you expand it. At that point, `H5Literate2` enumerates just that group. The sidebar shows soft and external links without following them.
+
+Selecting an object loads its attributes. HighDeF limits each value preview to 8 KB.
+
+### Reading datasets
+
+The initial preview reads a hyperslab starting at the origin, with limits on both rows and columns. As you scroll, the table requests windows of rows covering the visible range.
+
+Plots sample the data to limit how much the viewer has to draw. One-dimensional data, two-column data and wider tables with an x axis produce line plots. Other wide numeric slices produce heatmaps.
+
+### Exporting CSV
+
+The exporter accepts one- and two-dimensional integer and floating-point datasets. It rejects datasets above 50 million values (rows × columns) before writing a partial file.
+
+- A one-dimensional dataset produces `index,value`.
+- A two-dimensional dataset produces `index,c0,c1,...`, with one row per outer index.
+
+The exporter reads through the same `datasetTableWindow` API as the table, targeting 262,144 values per read. It writes each window before requesting the next, so memory use stays bounded even near the export limit.
+
+Choose **File ▸ Export CSV…** on macOS or use the share button on iOS.

@@ -6,7 +6,11 @@
   </a>
 </p>
 
-HighDeF views HDF5 files on the Mac, iPad and iPhone. Browse a file's groups and datasets in the sidebar, and read any dataset as a table, a plot or an image. It reads only the part of a dataset on screen, so even multi-gigabyte files open at once. It is free, open source, built on the [HDF5 library](https://www.hdfgroup.org/solutions/hdf5/), and needs macOS, iOS or iPadOS 27.
+HighDeF is a free, open-source HDF5 viewer for Mac, iPad and iPhone. Browse groups in the sidebar and select a dataset to see its values as a table, plot or image. You can start exploring a multi-gigabyte file without waiting for the whole dataset to load.
+
+To try the bundled demo, choose **File ▸ Open Demo File** on the Mac or tap **Open Demo Document** on iPad or iPhone.
+
+HighDeF uses the [HDF5 library](https://www.hdfgroup.org/solutions/hdf5/) and requires macOS, iOS or iPadOS 27.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/HighDeF-macOS-Plot-dark.avif">
@@ -15,29 +19,33 @@ HighDeF views HDF5 files on the Mac, iPad and iPhone. Browse a file's groups and
 
 ## Plots
 
-- One- and two-column data, and tables with an x axis, are drawn as lines; wider numeric grids become a heatmap.
-- Tick columns in the sidebar to choose what is drawn, and right-click or long-press one to make it the x axis. Otherwise the x axis is a `time` or `sample_number` column, a `time` dataset beside the table, or a `sampling_rate` attribute.
-- Scroll or pinch to pan and zoom, drag across a region on the Mac to zoom into it, and reset either axis with the buttons in the corner. HighDeF resamples to the view's resolution, so millions of samples stay smooth.
+HighDeF draws line plots for one or two columns and for wider tables with an x axis. It shows other wide numeric grids as heatmaps.
+
+Tick the columns you want to plot in the sidebar. To use a column as the x axis, right-click it on the Mac or long-press it on iPad or iPhone. HighDeF can also pick up the x axis from a `time` or `sample_number` column, a sibling `time` dataset or a `sampling_rate` attribute.
+
+Scroll or pinch to pan and zoom. On the Mac, drag across a region to zoom in. The buttons in the corner reset each axis independently. HighDeF resamples the data to match the plot’s resolution so you can pan through millions of samples.
 
 ## Tables
 
-Rows load as you scroll, so a table appears at once however long it is. For datasets with more than two dimensions, a control steps through the extra ones a slice at a time.
+HighDeF loads rows as you scroll. If a dataset has more than two dimensions, use the slice control to step through the extra dimensions.
 
 ## Images
 
-Wide two-dimensional grids, and grids of RGB or RGBA pixels, can be shown as an image. Colour images open that way.
+You can view wide two-dimensional grids as images. HighDeF opens RGB and RGBA pixel grids in the image view by default.
 
 ## Attributes and CSV
 
-The ⓘ beside each object shows its kind, path, size and attributes. Numeric one- and two-dimensional datasets export as CSV: File ▸ Export CSV… on the Mac, the share button on iPad and iPhone.
+Select ⓘ beside an object to see its kind, path, size and attributes.
+
+You can export a one- or two-dimensional numeric dataset with up to 50 million values. Choose **File ▸ Export CSV…** on the Mac or tap the share button on iPad or iPhone.
 
 ## Live data
 
-HighDeF reloads when the file changes on disk, so you can watch a data logger fill it. It keeps your place, the selected dataset, view and zoom, even after the file is closed and reopened.
+HighDeF reloads the file when it changes on disk, so you can watch a data logger append samples. When you reopen the file, HighDeF restores your selected dataset, view and zoom.
 
 ## iPad and iPhone
 
-The same viewer runs on iPad and iPhone: tap through the hierarchy, and pinch to zoom a plot. To try HighDeF without a file of your own, open its demo: Open Demo Document on iPad and iPhone, File ▸ Open Demo File on the Mac.
+Tap through groups to reach a dataset, then pinch to zoom in on its plot.
 
 <div style="display:flex; flex-wrap:wrap; gap:1em; justify-content:center; align-items:flex-end; margin:1.5em 0;">
   <div style="flex:1.57 1 14em; max-width:22em;">
@@ -56,4 +64,4 @@ The same viewer runs on iPad and iPhone: tap through the hierarchy, and pinch to
 
 ## Support
 
-Please discuss and register issues on [GitHub](https://github.com/twarge/hidef/issues). To build HighDeF or work on it, see [docs/development.md](https://github.com/twarge/hidef/blob/main/docs/development.md).
+[Report a bug or discuss an issue on GitHub](https://github.com/twarge/hidef/issues). For build instructions and design notes, see [docs/development.md](https://github.com/twarge/hidef/blob/main/docs/development.md).
